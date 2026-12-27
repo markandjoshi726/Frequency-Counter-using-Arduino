@@ -4,15 +4,15 @@
 
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 const byte inputPin = 2;
-const unsigned long timeoutUs = 2000000UL;
-volatile unsigned long lastEdgeUs = 0;
-volatile unsigned long periodUs = 0;
+const uint32_t timeoutUs = 2000000UL;
+volatile uint32_t lastEdgeUs = 0;
+volatile uint32_t periodUs = 0;
 volatile bool haveEdge = false;
 
 void measureFrequency() {
-    unsigned long now = micros();
+    uint32_t now = micros();
     if (haveEdge) {
-        unsigned long delta = now - lastEdgeUs;
+        uint32_t delta = now - lastEdgeUs;
         periodUs = delta < timeoutUs ? delta : 0;
     }
     lastEdgeUs = now;
@@ -34,11 +34,13 @@ void loop() {
         haveEdge = false;
         periodUs = 0;
     }
-    unsigned long interval = periodUs;
+    uint32_t interval = periodUs;
     interrupts();
 
     lcd.setCursor(0, 1);
-    if (interval) {
+    if (interval > 1000000UL) {
+        lcd.print("<1 Hz     ");
+    } else if (interval) {
         lcd.print(1000000UL / interval);
         lcd.print(" Hz      ");
     } else {

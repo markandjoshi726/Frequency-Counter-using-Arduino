@@ -1,32 +1,60 @@
-# Interrupt-driven frequency counter for Arduino Uno
+# Arduino Uno frequency counter
 
-The [Arduino sketch](FrequencyCounter/FrequencyCounter.ino) measures the time between rising edges on D2. A 16 × 2 I²C LCD shows the frequency in whole hertz. An external 555 timer can provide an adjustable square wave.
+An Arduino Uno measures the time between rising edges of a square wave and displays the frequency on a 16 × 2 I²C LCD. The original prototype used a 555 timer in astable mode as an adjustable signal source.
 
-## Run the sketch
+| Breadboard prototype | Square wave on the oscilloscope |
+| --- | --- |
+| ![Uno connected to the timer and LCD](docs/prototype.jpg) | ![Bench setup with the square wave visible on the scope](docs/bench.jpg) |
+
+Both photos come from the original coursework. The [updated sketch](FrequencyCounter/FrequencyCounter.ino) has been tested on a host computer. Its accuracy on hardware remains unverified.
+
+## Wiring
+
+```mermaid
+flowchart LR
+    T["555 timer"] -->|Pin 3 to D2| U["Arduino Uno"]
+    U -->|A4 SDA and A5 SCL| L["16 × 2 I²C LCD"]
+    G["Common ground"] --- T
+    G --- U
+    G --- L
+```
+
+Use a 5 V timer circuit or a logic-level square-wave generator. Connect the 5 V LCD backpack to 5 V and GND. All three devices share ground.
+
+## Run on the Uno
 
 1. Open `FrequencyCounter/FrequencyCounter.ino` in Arduino IDE and select Arduino Uno.
-2. Install a LiquidCrystal_I2C library that supports `init()`. Check the LCD address against the sketch's default of `0x27`.
-3. Connect the display to SDA and SCL. Use a known, Uno-compatible logic signal on D2 with a common ground.
-4. Upload the sketch and observe the second display row. It refreshes every 250 ms.
+2. Install a LiquidCrystal_I2C library with `init()` support. Adjust the default address `0x27` if your backpack uses another address.
+3. Upload the sketch. Apply a known 1 kHz square wave to D2 and compare the LCD reading with the period on an oscilloscope.
+4. Hold D2 low for at least two seconds. Check that the display returns to `Waiting...` on the next refresh. Restore the signal to check recovery.
 
-## Expected behaviour
+## How the measurement works
 
-| Input | Expected display |
-|---|---|
-| Startup or one edge | Waiting... |
-| Edges 1,000 µs apart | 1000 Hz |
-| Edges 500 µs apart | 2000 Hz |
-| No edge for two seconds | Waiting... on the next refresh |
+Each rising edge triggers an interrupt. The first edge sets the reference time. Subsequent edges give a period by unsigned 32-bit subtraction, which works across a `micros()` rollover. The main loop briefly disables interrupts to read the period consistently, then updates the LCD about every 250 ms.
 
-These are calculation examples. Actual readings depend on timer resolution, interrupt latency and signal quality.
+For example, a period of 1,000 µs gives `1,000,000 / 1,000 = 1,000 Hz`. The display uses the latest period and truncates fractional hertz. Timer resolution and interrupt latency affect short periods, so these examples describe the calculation only.
 
-## Implementation
+| Simulated input | LCD output |
+| --- | --- |
+| Startup, one edge or two identical timestamps | `Waiting...` |
+| 500 µs between edges | `2000 Hz` |
+| 1 second between edges | `1 Hz` |
+| 1.5 seconds between edges | `<1 Hz` |
+| 2 seconds or longer without an edge | `Waiting...` |
 
-The interrupt handler captures the latest period. The display loop reads the shared value with interrupts briefly disabled and computes `1000000 / period_us` outside the handler. Zero-length periods are rejected. Periods of two seconds or more trigger the timeout.
+## Run the host tests
 
-The [original coursework sketch](Arduino%20code) is preserved for comparison. The revised sketch adds timeout handling, waits for two edges and avoids reading partially updated timestamps.
+From the repository root on Linux with G++ installed, run
 
-## Authors
+```sh
+g++ -std=c++11 -Wall -Wextra -Werror -Itests/fakes tests/test_counter.cpp -o /tmp/counter-test
+/tmp/counter-test
+```
 
-- **Markand Joshi** , Electronics & Communication Department, Nirma University
-- **Rudra Malaviya** , Electronics & Communication Department, Nirma University
+The [test program](tests/test_counter.cpp) includes the sketch directly, drives its registered interrupt handler with simulated timestamps and checks the full LCD row. It covers startup, frequency changes, timeout boundaries, recovery and timer rollover. The stubs bypass physical I²C communication and interrupt timing.
+
+## Project history
+
+[Original coursework sketch](Arduino%20code) · [Revised Arduino sketch](FrequencyCounter/FrequencyCounter.ino)
+
+Markand Joshi and Rudra Malaviya, Electronics & Communication Department, Nirma University.
